@@ -3,7 +3,8 @@ import CongratsModal from "@/components/CongratsModal";
 import MemoList from "@/components/MemoList";
 import SentenceList from "@/components/SentenceList";
 import SuccessModal from "@/components/SuccessModal";
-import { Colors, SIZES } from "@/constants/theme";
+import { SIZES } from "@/constants/theme";
+import { showDialog } from "@/lib/appFeedback";
 import { BookStatus } from "@/types/book";
 import { useAlbumViewModel } from "@/view-models/useAlbumViewModel";
 import { useBookDetailViewModel } from "@/view-models/useBookDetailViewModel";
@@ -12,7 +13,6 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -59,12 +59,16 @@ export default function BookDetailScreen() {
     isDelete,
     successType,
     bookEditModalVisible,
+    isBookOptionsModalVisible,
+    isBookDeleteConfirmVisible,
     editTitle,
     editAuthor,
     setEditTitle,
     setEditAuthor,
     setBookEditModalVisible,
+    setIsBookOptionsModalVisible,
     sentenceEditModalVisible,
+    selectedSentenceForOptions,
     editContent,
     editPage,
     editingTags,
@@ -72,6 +76,7 @@ export default function BookDetailScreen() {
     setEditPage,
     setSentenceEditModalVisible,
     memoEditModalVisible,
+    selectedMemoForOptions,
     memoContent,
     memoPage,
     setMemoContent,
@@ -100,10 +105,20 @@ export default function BookDetailScreen() {
     handleAnimationFinish,
     handleDeleteFinish,
     handleBookOptions,
+    openBookEditModal,
+    handleBookDeleteRequest,
+    cancelBookDelete,
+    confirmBookDelete,
     updateBook,
     handleSentenceOptions,
+    closeSentenceOptions,
+    editSelectedSentence,
+    deleteSelectedSentence,
     updateSentence,
     handleMemoOptions,
+    closeMemoOptions,
+    editSelectedMemo,
+    deleteSelectedMemo,
     updateMemo,
     addMemo,
     handleUpdateStatus,
@@ -132,26 +147,26 @@ export default function BookDetailScreen() {
   useEffect(() => {
     if (newPhotoUri) {
       router.setParams({ newPhotoUri: "" });
-      Alert.alert(
-        "사진 저장",
-        "선택하신 책에 공유된 사진을 저장하시겠습니까?",
-        [
-          { text: "취소", style: "cancel" },
+      showDialog({
+        title: "사진을 저장할까요?",
+        description: "선택한 책의 앨범에 사진을 추가할게요.",
+        actions: [
+          { label: "취소" },
           {
-            text: "저장",
+            label: "저장하기",
             onPress: async () => {
               await uploadSharedPhoto(newPhotoUri as string);
             },
           },
         ],
-      );
+      });
     }
   }, [newPhotoUri, uploadSharedPhoto]);
 
   if (loading || !book) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.light.tint} />
+        <ActivityIndicator size="large" color="#375A4E" />
       </View>
     );
   }
@@ -166,7 +181,7 @@ export default function BookDetailScreen() {
           style={styles.backButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Ionicons name="chevron-back" size={28} color={Colors.light.text} />
+          <Ionicons name="chevron-back" size={28} color="#375A4E" />
         </TouchableOpacity>
         <View style={styles.titleContainer}>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -177,11 +192,7 @@ export default function BookDetailScreen() {
           onPress={handleBookOptions}
           style={styles.settingsButton}
         >
-          <Ionicons
-            name="settings-outline"
-            size={24}
-            color={Colors.light.text}
-          />
+          <Ionicons name="settings-outline" size={24} color="#375A4E" />
         </TouchableOpacity>
       </View>
 
@@ -270,7 +281,7 @@ export default function BookDetailScreen() {
                 key={star}
                 name={star <= book.rating! ? "star" : "star-outline"}
                 size={24}
-                color={Colors.light.tint}
+                color="#C49750"
               />
             ))}
           </View>
@@ -282,11 +293,7 @@ export default function BookDetailScreen() {
             onPress={() => setReviewModalVisible(true)}
           >
             <Text style={styles.ratingLabel}>리뷰 작성하기</Text>
-            <Ionicons
-              name="create-outline"
-              size={24}
-              color={Colors.light.tint}
-            />
+            <Ionicons name="create-outline" size={24} color="#557A68" />
           </TouchableOpacity>
         )
       )}
@@ -391,6 +398,202 @@ export default function BookDetailScreen() {
           />
         )}
       </View>
+
+      <Modal
+        visible={isBookOptionsModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsBookOptionsModalVisible(false)}
+      >
+        <View style={styles.bookOptionsOverlay}>
+          <View style={styles.bookOptionsCard}>
+            <TouchableOpacity
+              style={styles.bookOptionsClose}
+              onPress={() => setIsBookOptionsModalVisible(false)}
+              accessibilityLabel="책 관리 모달 닫기"
+            >
+              <Ionicons name="close" size={22} color="#64736A" />
+            </TouchableOpacity>
+            <Text style={styles.bookOptionsTitle}>책 관리</Text>
+            <TouchableOpacity
+              style={styles.bookOptionButton}
+              onPress={openBookEditModal}
+              activeOpacity={0.8}
+            >
+              <View style={styles.bookOptionIcon}>
+                <Ionicons name="create-outline" size={21} color="#557A68" />
+              </View>
+              <View style={styles.bookOptionTextWrap}>
+                <Text style={styles.bookOptionTitle}>책 정보 수정</Text>
+                <Text style={styles.bookOptionDescription}>
+                  제목과 저자를 수정해요
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#A2AEA5" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.bookOptionButton, styles.bookDeleteOptionButton]}
+              onPress={handleBookDeleteRequest}
+              activeOpacity={0.8}
+            >
+              <View
+                style={[styles.bookOptionIcon, styles.bookDeleteOptionIcon]}
+              >
+                <Ionicons name="trash-outline" size={21} color="#B85F55" />
+              </View>
+              <View style={styles.bookOptionTextWrap}>
+                <Text style={styles.bookDeleteOptionTitle}>책 삭제하기</Text>
+                <Text style={styles.bookOptionDescription}>
+                  저장된 문장과 메모도 함께 삭제돼요
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#C69088" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={isBookDeleteConfirmVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelBookDelete}
+      >
+        <View style={styles.bookOptionsOverlay}>
+          <View style={styles.bookDeleteConfirmCard}>
+            <View style={styles.bookDeleteWarningIcon}>
+              <Ionicons name="alert-outline" size={28} color="#B85F55" />
+            </View>
+            <Text style={styles.bookDeleteConfirmTitle}>책을 삭제할까요?</Text>
+            <Text style={styles.bookDeleteConfirmDescription}>
+              이 책에 저장된 문장과 메모도 함께 삭제됩니다.{`\n`}삭제한 기록은
+              되돌릴 수 없어요.
+            </Text>
+            <View style={styles.bookDeleteConfirmButtons}>
+              <TouchableOpacity
+                style={styles.bookDeleteCancelButton}
+                onPress={cancelBookDelete}
+              >
+                <Text style={styles.bookDeleteCancelButtonText}>취소</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.bookDeleteConfirmButton}
+                onPress={confirmBookDelete}
+              >
+                <Text style={styles.bookDeleteConfirmButtonText}>삭제하기</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={Boolean(selectedSentenceForOptions)}
+        transparent
+        animationType="fade"
+        onRequestClose={closeSentenceOptions}
+      >
+        <View style={styles.bookOptionsOverlay}>
+          <View style={styles.bookOptionsCard}>
+            <TouchableOpacity
+              style={styles.bookOptionsClose}
+              onPress={closeSentenceOptions}
+              accessibilityLabel="문장 관리 모달 닫기"
+            >
+              <Ionicons name="close" size={22} color="#64736A" />
+            </TouchableOpacity>
+            <Text style={styles.bookOptionsTitle}>문장 관리</Text>
+            <TouchableOpacity
+              style={styles.bookOptionButton}
+              onPress={editSelectedSentence}
+              activeOpacity={0.8}
+            >
+              <View style={styles.bookOptionIcon}>
+                <Ionicons name="create-outline" size={21} color="#557A68" />
+              </View>
+              <View style={styles.bookOptionTextWrap}>
+                <Text style={styles.bookOptionTitle}>문장 수정</Text>
+                <Text style={styles.bookOptionDescription}>
+                  내용과 페이지, 태그를 수정해요
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#A2AEA5" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.bookOptionButton, styles.bookDeleteOptionButton]}
+              onPress={deleteSelectedSentence}
+              activeOpacity={0.8}
+            >
+              <View
+                style={[styles.bookOptionIcon, styles.bookDeleteOptionIcon]}
+              >
+                <Ionicons name="trash-outline" size={21} color="#B85F55" />
+              </View>
+              <View style={styles.bookOptionTextWrap}>
+                <Text style={styles.bookDeleteOptionTitle}>문장 삭제</Text>
+                <Text style={styles.bookOptionDescription}>
+                  삭제한 문장은 되돌릴 수 없어요
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#C69088" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={Boolean(selectedMemoForOptions)}
+        transparent
+        animationType="fade"
+        onRequestClose={closeMemoOptions}
+      >
+        <View style={styles.bookOptionsOverlay}>
+          <View style={styles.bookOptionsCard}>
+            <TouchableOpacity
+              style={styles.bookOptionsClose}
+              onPress={closeMemoOptions}
+              accessibilityLabel="메모 관리 모달 닫기"
+            >
+              <Ionicons name="close" size={22} color="#64736A" />
+            </TouchableOpacity>
+            <Text style={styles.bookOptionsTitle}>메모 관리</Text>
+            <TouchableOpacity
+              style={styles.bookOptionButton}
+              onPress={editSelectedMemo}
+              activeOpacity={0.8}
+            >
+              <View style={styles.bookOptionIcon}>
+                <Ionicons name="create-outline" size={21} color="#557A68" />
+              </View>
+              <View style={styles.bookOptionTextWrap}>
+                <Text style={styles.bookOptionTitle}>메모 수정</Text>
+                <Text style={styles.bookOptionDescription}>
+                  내용과 페이지를 수정해요
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#A2AEA5" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.bookOptionButton, styles.bookDeleteOptionButton]}
+              onPress={deleteSelectedMemo}
+              activeOpacity={0.8}
+            >
+              <View
+                style={[styles.bookOptionIcon, styles.bookDeleteOptionIcon]}
+              >
+                <Ionicons name="trash-outline" size={21} color="#B85F55" />
+              </View>
+              <View style={styles.bookOptionTextWrap}>
+                <Text style={styles.bookDeleteOptionTitle}>메모 삭제</Text>
+                <Text style={styles.bookOptionDescription}>
+                  삭제한 메모는 되돌릴 수 없어요
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#C69088" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* 책 정보 수정 모달 */}
       <Modal
@@ -627,7 +830,7 @@ export default function BookDetailScreen() {
                   <Ionicons
                     name={star <= newRating ? "star" : "star-outline"}
                     size={32}
-                    color={Colors.light.tint}
+                    color="#C49750"
                     style={{ marginHorizontal: 5 }}
                   />
                 </TouchableOpacity>
@@ -684,7 +887,7 @@ export default function BookDetailScreen() {
                   <Ionicons
                     name={star <= editingRating ? "star" : "star-outline"}
                     size={32}
-                    color={Colors.light.tint}
+                    color="#C49750"
                     style={{ marginHorizontal: 5 }}
                   />
                 </TouchableOpacity>
@@ -737,7 +940,7 @@ export default function BookDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.light.background },
+  container: { flex: 1, backgroundColor: "#F7F5F0" },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   content: {
     flex: 1,
@@ -747,11 +950,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingTop: SIZES.padding * 1.5,
-    paddingBottom: SIZES.base * 2,
-    paddingHorizontal: SIZES.base * 2,
-    backgroundColor: Colors.light.background,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
+    paddingBottom: SIZES.base * 1.5,
+    paddingHorizontal: SIZES.padding,
   },
   backButton: { padding: SIZES.base / 2 },
   titleContainer: {
@@ -761,34 +961,44 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: SIZES.h3,
-    fontWeight: "bold",
-    color: Colors.light.text,
+    fontWeight: "700",
+    color: "#24332D",
   },
   settingsButton: {
     padding: 5,
   },
   bookInfoSection: {
     flexDirection: "row",
-    padding: SIZES.padding,
-    backgroundColor: Colors.light.background,
+    padding: SIZES.padding * 0.75,
+    marginHorizontal: SIZES.padding,
+    marginBottom: SIZES.base,
+    backgroundColor: "#FFFDFC",
+    borderRadius: SIZES.radius * 1.5,
+    borderWidth: 1,
+    borderColor: "#E6E4DC",
+    shadowColor: "#3A493F",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
   },
   smallCover: {
     width: 60,
     height: 90,
-    borderRadius: SIZES.radius / 2,
+    borderRadius: SIZES.radius,
     marginRight: SIZES.base * 2,
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#E8E7E0",
   },
   infoText: { justifyContent: "center", flex: 1 },
   infoTitle: {
     fontSize: SIZES.h3,
     fontWeight: "bold",
     marginBottom: SIZES.base / 2,
-    color: Colors.light.text,
+    color: "#24332D",
   },
   infoAuthor: {
     fontSize: SIZES.body4,
-    color: Colors.light.icon,
+    color: "#78857E",
     marginBottom: SIZES.base / 2,
   },
   infoCountContainer: {
@@ -797,41 +1007,38 @@ const styles = StyleSheet.create({
   },
   infoCount: {
     fontSize: SIZES.body4,
-    color: Colors.light.tint,
+    color: "#557A68",
     fontWeight: "600",
   },
   infoCountDivider: {
     fontSize: SIZES.body4,
-    color: Colors.light.icon,
+    color: "#A0AAA3",
     marginHorizontal: SIZES.base,
   },
   infoDate: {
     fontSize: 12,
-    color: Colors.light.icon,
+    color: "#87958C",
     marginTop: SIZES.base / 2,
   },
   statusSelectorContainer: {
     flexDirection: "row",
-    justifyContent: "space-around",
-    paddingVertical: SIZES.base,
+    justifyContent: "space-between",
+    paddingVertical: SIZES.base * 0.75,
     paddingHorizontal: SIZES.padding,
-    backgroundColor: Colors.light.background,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
   },
   statusButton: {
-    paddingVertical: SIZES.base,
-    paddingHorizontal: SIZES.base * 2,
+    paddingVertical: SIZES.base * 0.8,
+    paddingHorizontal: SIZES.base * 1.5,
     borderRadius: SIZES.radius * 2,
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#EEF2ED",
   },
   activeStatusButton: {
-    backgroundColor: Colors.light.tint,
+    backgroundColor: "#375A4E",
   },
   statusButtonText: {
     fontSize: SIZES.body4,
-    color: Colors.light.text,
-    fontWeight: "bold",
+    color: "#66766D",
+    fontWeight: "700",
   },
   activeStatusButtonText: {
     color: "white",
@@ -840,14 +1047,16 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(36, 51, 45, 0.38)",
   },
   modalContent: {
     width: "85%",
-    backgroundColor: Colors.light.background,
-    borderRadius: SIZES.radius * 1.5,
+    backgroundColor: "#FFFEFA",
+    borderRadius: SIZES.radius * 2,
+    borderWidth: 1,
+    borderColor: "#E1E7DF",
     padding: SIZES.padding,
-    shadowColor: "#000",
+    shadowColor: "#3A493F",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
@@ -858,25 +1067,25 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     marginBottom: SIZES.padding,
     textAlign: "center",
-    color: Colors.light.text,
+    color: "#24332D",
   },
   label: {
     alignSelf: "flex-start",
     fontSize: SIZES.body4,
     fontWeight: "600",
-    color: Colors.light.icon,
+    color: "#66766D",
     marginBottom: SIZES.base * 0.75,
     marginTop: SIZES.base,
   },
   input: {
     width: "100%",
-    backgroundColor: "#f9f9f9",
+    backgroundColor: "#F3F6F1",
     borderWidth: 1,
-    borderColor: "#f0f0f0",
+    borderColor: "#DCE5DB",
     borderRadius: SIZES.radius,
     padding: SIZES.base * 1.5,
     fontSize: SIZES.body3,
-    color: Colors.light.text,
+    color: "#24332D",
   },
   textArea: { height: 100, textAlignVertical: "top" },
   modalButtons: {
@@ -891,33 +1100,34 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius,
     alignItems: "center",
   },
-  btnCancel: { backgroundColor: "#f0f0f0", marginRight: SIZES.base },
-  btnSave: { backgroundColor: Colors.light.tint },
-  btnTextCancel: { color: Colors.light.icon, fontWeight: "bold" },
-  btnTextSave: { color: Colors.light.background, fontWeight: "bold" },
+  btnCancel: { backgroundColor: "#EEF2ED", marginRight: SIZES.base },
+  btnSave: { backgroundColor: "#375A4E" },
+  btnTextCancel: { color: "#66766D", fontWeight: "bold" },
+  btnTextSave: { color: "#FFFFFF", fontWeight: "bold" },
   tabContainer: {
     flexDirection: "row",
-    backgroundColor: Colors.light.background,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
+    backgroundColor: "#EEF2ED",
+    borderRadius: SIZES.radius,
+    padding: 4,
+    marginHorizontal: SIZES.padding,
+    marginBottom: SIZES.base,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: SIZES.base * 1.8,
+    paddingVertical: SIZES.base,
     alignItems: "center",
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
+    borderRadius: SIZES.radius - 2,
   },
   activeTabButton: {
-    borderBottomColor: Colors.light.tint,
+    backgroundColor: "#FFFDFC",
   },
   tabText: {
     fontSize: SIZES.body3,
-    color: Colors.light.icon,
+    color: "#78857E",
     fontWeight: "600",
   },
   activeTabText: {
-    color: Colors.light.tint,
+    color: "#375A4E",
     fontWeight: "bold",
   },
   starContainer: {
@@ -931,14 +1141,17 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: SIZES.padding,
     paddingVertical: SIZES.base * 1.5,
-    backgroundColor: Colors.light.background,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
+    marginHorizontal: SIZES.padding,
+    marginBottom: SIZES.base,
+    backgroundColor: "#FFF8EC",
+    borderRadius: SIZES.radius,
+    borderWidth: 1,
+    borderColor: "#F0E2C9",
   },
   ratingLabel: {
     fontSize: SIZES.body3,
     fontWeight: "bold",
-    color: Colors.light.text,
+    color: "#63513A",
   },
   btnDelete: {
     backgroundColor: "#ff4d4f",
@@ -958,21 +1171,177 @@ const styles = StyleSheet.create({
     marginTop: SIZES.base,
   },
   tag: {
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#EEF2ED",
     borderRadius: SIZES.radius * 2,
     paddingVertical: SIZES.base,
     paddingHorizontal: SIZES.base * 1.5,
   },
   selectedTag: {
-    backgroundColor: Colors.light.tint,
+    backgroundColor: "#375A4E",
   },
   tagText: {
     fontSize: SIZES.body4,
-    color: Colors.light.text,
+    color: "#66766D",
   },
   selectedTagText: {
     color: "white",
     fontWeight: "bold",
+  },
+  bookOptionsOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: SIZES.padding,
+    backgroundColor: "rgba(36, 51, 45, 0.46)",
+  },
+  bookOptionsCard: {
+    width: "100%",
+    maxWidth: 380,
+    alignItems: "center",
+    padding: SIZES.padding * 1.25,
+    borderRadius: SIZES.radius * 2,
+    borderWidth: 1,
+    borderColor: "#E1E7DF",
+    backgroundColor: "#FFFEFA",
+    shadowColor: "#24332D",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  bookOptionsClose: {
+    position: "absolute",
+    top: SIZES.base,
+    right: SIZES.base,
+    padding: SIZES.base,
+  },
+  bookOptionsTitle: {
+    color: "#24332D",
+    fontSize: SIZES.h3,
+    fontWeight: "700",
+    marginTop: -SIZES.base,
+    marginBottom: -(SIZES.base / 2),
+  },
+  bookOptionsDescription: {
+    color: "#78857E",
+    fontSize: SIZES.body4 - 1,
+    textAlign: "center",
+    lineHeight: SIZES.body4 * 1.5,
+    marginTop: SIZES.base,
+    marginBottom: SIZES.padding,
+  },
+  bookOptionButton: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    padding: SIZES.padding * 0.85,
+    marginTop: SIZES.base,
+    borderWidth: 1,
+    borderColor: "#E1E7DF",
+    borderRadius: SIZES.radius * 1.15,
+    backgroundColor: "#F2F6F1",
+  },
+  bookDeleteOptionButton: {
+    borderColor: "#F0DEDA",
+    backgroundColor: "#FFF7F5",
+  },
+  bookOptionIcon: {
+    width: SIZES.padding * 2.2,
+    height: SIZES.padding * 2.2,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: SIZES.padding * 1.1,
+    backgroundColor: "#FFFFFF",
+  },
+  bookDeleteOptionIcon: {
+    backgroundColor: "#FDECE8",
+  },
+  bookOptionTextWrap: {
+    flex: 1,
+    marginLeft: SIZES.base * 1.5,
+  },
+  bookOptionTitle: {
+    color: "#31443A",
+    fontSize: SIZES.body3,
+    fontWeight: "700",
+  },
+  bookDeleteOptionTitle: {
+    color: "#B85F55",
+    fontSize: SIZES.body3,
+    fontWeight: "700",
+  },
+  bookOptionDescription: {
+    color: "#7B897F",
+    fontSize: SIZES.body4 - 2,
+    marginTop: 3,
+  },
+  bookDeleteConfirmCard: {
+    width: "100%",
+    maxWidth: 340,
+    alignItems: "center",
+    padding: SIZES.padding * 1.25,
+    borderRadius: SIZES.radius * 2,
+    borderWidth: 1,
+    borderColor: "#F0DEDA",
+    backgroundColor: "#FFFEFA",
+    shadowColor: "#24332D",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  bookDeleteWarningIcon: {
+    width: SIZES.padding * 2.8,
+    height: SIZES.padding * 2.8,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: SIZES.padding * 1.4,
+    backgroundColor: "#FDECE8",
+    marginBottom: SIZES.padding,
+  },
+  bookDeleteConfirmTitle: {
+    color: "#24332D",
+    fontSize: SIZES.h3,
+    fontWeight: "700",
+  },
+  bookDeleteConfirmDescription: {
+    color: "#78857E",
+    fontSize: SIZES.body4 - 1,
+    lineHeight: SIZES.body4 * 1.55,
+    textAlign: "center",
+    marginTop: SIZES.base,
+  },
+  bookDeleteConfirmButtons: {
+    flexDirection: "row",
+    width: "100%",
+    gap: SIZES.base,
+    marginTop: SIZES.padding,
+  },
+  bookDeleteCancelButton: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: SIZES.padding * 0.6,
+    borderWidth: 1,
+    borderColor: "#DCE5DD",
+    borderRadius: SIZES.radius,
+    backgroundColor: "#F2F5F1",
+  },
+  bookDeleteCancelButtonText: {
+    color: "#64736A",
+    fontSize: SIZES.body3,
+    fontWeight: "700",
+  },
+  bookDeleteConfirmButton: {
+    flex: 1.2,
+    alignItems: "center",
+    paddingVertical: SIZES.padding * 0.6,
+    borderRadius: SIZES.radius,
+    backgroundColor: "#B85F55",
+  },
+  bookDeleteConfirmButtonText: {
+    color: "#FFFFFF",
+    fontSize: SIZES.body3,
+    fontWeight: "700",
   },
   fab: {
     position: "absolute",
@@ -981,11 +1350,11 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.light.tint,
+    backgroundColor: "#375A4E",
     justifyContent: "center",
     alignItems: "center",
     elevation: 8,
-    shadowColor: "#000",
+    shadowColor: "#3A493F",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 4,
