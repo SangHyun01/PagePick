@@ -5,17 +5,20 @@ import TextRecognition, {
 } from "@react-native-ml-kit/text-recognition";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { LayoutChangeEvent } from "react-native";
-import { showToast } from "@/lib/appFeedback";
+import { showDialog, showToast } from "@/lib/appFeedback";
 
 export const useCameraViewModel = () => {
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
+  const preparingPhoto = useRef(false);
 
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [isRecognizing, setIsRecognizing] = useState(false);
   const [ocrLines, setOcrLines] = useState<{ text: string; frame: Frame; cornerPoints?: CornerPoints }[]>([]);
   const [selectionStart, setSelectionStart] = useState<number | null>(null);
   const [selectionEnd, setSelectionEnd] = useState<number | null>(null);
@@ -38,6 +41,7 @@ export const useCameraViewModel = () => {
       setCapturedImage(photo.uri);
       setImageSize({ width: photo.width, height: photo.height });
 
+      setIsRecognizing(true);
       const result = await TextRecognition.recognize(
         photo.uri,
         TextRecognitionScript.KOREAN,
@@ -51,11 +55,14 @@ export const useCameraViewModel = () => {
         return line.frame && line.text.trim() ? [{ text: line.text, frame: line.frame, cornerPoints: line.cornerPoints }] : [];
       }));
       setOcrLines(words);
+      if (words.length === 0) showToast("글자를 찾지 못했어요. 밝은 곳에서 다시 찍어 주세요.", "info");
       setSelectionStart(null);
       setSelectionEnd(null);
     } catch (error) {
       console.error(error);
       showToast("사진 처리 중 문제가 발생했습니다.", "error");
+    } finally {
+      setIsRecognizing(false);
     }
   };
 
@@ -76,7 +83,7 @@ export const useCameraViewModel = () => {
     }
   };
 
-  const handleComplete = async () => {
+  const saveSentence = async () => {
     if (selectedIndices.length === 0) {
       showToast("저장할 문장을 터치해서 선택해주세요.", "info");
       return;
@@ -91,6 +98,42 @@ export const useCameraViewModel = () => {
     router.push({
       pathname: "/write",
       params: { text: selectedText },
+    });
+  };
+
+  const handleComplete = () => {
+    if (!capturedImage) return;
+    showDialog({
+      title: "어떻게 저장할까요?",
+      description: "선택한 문장을 기록하거나 촬영한 사진을 책 사진첩에 저장할 수 있어요.",
+      actions: [
+        { label: "문장 저장", onPress: () => { void saveSentence(); } },
+        { label: "사진 저장", onPress: async () => {
+          if (preparingPhoto.current) return;
+          if (!imageSize.width || !imageSize.height) {
+            showToast("사진을 준비하고 있어요. 잠시 후 다시 시도해 주세요.", "info");
+            return;
+          }
+          preparingPhoto.current = true;
+          try {
+            const ratio = 3 / 4;
+            const width = Math.min(imageSize.width, Math.floor(imageSize.height * ratio));
+            const height = Math.min(imageSize.height, Math.floor(imageSize.width / ratio));
+            const photo = await manipulateAsync(capturedImage, [{ crop: {
+              originX: Math.floor((imageSize.width - width) / 2),
+              originY: Math.floor((imageSize.height - height) / 2),
+              width,
+              height,
+            } }], { compress: 1, format: SaveFormat.JPEG });
+            router.push({ pathname: "/select-book", params: { photoUri: photo.uri } });
+          } catch (error) {
+            console.error("사진 준비 실패:", error);
+            showToast("사진을 준비하지 못했습니다. 다시 시도해 주세요.", "error");
+          } finally {
+            preparingPhoto.current = false;
+          }
+        } },
+      ],
     });
   };
 
@@ -126,6 +169,7 @@ export const useCameraViewModel = () => {
     capturedImage,
     ocrLines,
     selectedIndices,
+    isRecognizing,
     selectionStart,
     selectionEnd,
     takePicture,

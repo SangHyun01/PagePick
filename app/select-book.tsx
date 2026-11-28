@@ -18,6 +18,8 @@ import {
 export default function SelectBookScreen() {
   const {
     content,
+    photoUri,
+    saving,
     books,
     loading,
     showSuccess,
@@ -35,6 +37,7 @@ export default function SelectBookScreen() {
     <TouchableOpacity
       style={styles.bookItem}
       onPress={() => handleSelectBook(item.id)}
+      disabled={saving}
     >
       {item.cover_url ? (
         <Image source={{ uri: item.cover_url }} style={styles.bookCover} />
@@ -70,10 +73,12 @@ export default function SelectBookScreen() {
       </View>
 
       <View style={styles.contentPreview}>
-        <Text style={styles.previewLabel}>저장할 문장:</Text>
+        <Text style={styles.previewLabel}>{photoUri ? "사진을 저장할 책을 선택해 주세요" : "저장할 문장:"}</Text>
+        {photoUri ? <Image source={{ uri: photoUri }} style={styles.photoPreview} resizeMode="cover" /> : (
         <Text numberOfLines={2} style={styles.previewText}>
           {content}
         </Text>
+        )}
       </View>
 
       {loading ? (
@@ -94,6 +99,8 @@ export default function SelectBookScreen() {
           }
         />
       )}
+
+      {saving && <View style={styles.savingOverlay}><ActivityIndicator size="large" color="#375A4E" /><Text style={styles.savingText}>사진을 저장하고 있어요</Text></View>}
 
       <SuccessModal
         visible={showSuccess}
@@ -179,6 +186,9 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.base / 2,
   },
   previewText: { fontSize: SIZES.body4, color: "#405148", fontStyle: "italic", lineHeight: SIZES.body4 * 1.45 },
+  photoPreview: { width: "100%", height: 150, borderRadius: SIZES.radius, marginTop: SIZES.base },
+  savingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(247,245,240,0.8)", alignItems: "center", justifyContent: "center", zIndex: 10 },
+  savingText: { marginTop: SIZES.base, color: "#375A4E", fontWeight: "600" },
 
   listContent: { paddingHorizontal: SIZES.padding, paddingBottom: SIZES.padding * 2 },
 

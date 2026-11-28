@@ -33,9 +33,13 @@ export const uploadPhoto = async (bookId: number, uri: string) => {
     .from("book_photos")
     .getPublicUrl(data.path);
 
-  await supabase
+  const { error: insertError } = await supabase
     .from("album_photos")
     .insert({ book_id: bookId, photo_url: publicURLData.publicUrl });
+  if (insertError) {
+    await supabase.storage.from("book_photos").remove([data.path]);
+    throw insertError;
+  }
 };
 
 // 사진 삭제

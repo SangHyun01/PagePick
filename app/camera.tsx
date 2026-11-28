@@ -4,9 +4,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { CameraView } from "expo-camera";
 import {
   Image,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +16,8 @@ import Svg, { Polygon } from "react-native-svg";
 
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const frameWidth = Math.max(1, Math.min(width, (height - insets.top - insets.bottom - 160) * 3 / 4));
   const {
     permission,
     requestPermission,
@@ -21,6 +25,7 @@ export default function CameraScreen() {
     capturedImage,
     ocrLines,
     selectedIndices,
+    isRecognizing,
     selectionStart,
     selectionEnd,
     takePicture,
@@ -61,14 +66,15 @@ export default function CameraScreen() {
   if (capturedImage) {
     return (
       <View style={styles.container}>
-        <View style={{ flex: 1 }}>
+        <View style={styles.frameContainer}>
+        <View style={[styles.imageFrame, { width: frameWidth }]}>
           <Image
             source={{ uri: capturedImage }}
             style={styles.previewImage}
             resizeMode="cover"
             onLayout={onImageLayout}
           />
-          <Svg style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           {ocrLines.map((line, index) => {
             const frame = getAdjustedFrame(line.frame);
             const isSelected = selectedIndices.includes(index);
@@ -79,7 +85,6 @@ export default function CameraScreen() {
               <Polygon
                 key={index}
                 points={points}
-                onPress={() => handleLinePress(index)}
                 fill={isSelected ? "rgba(145, 184, 150, 0.36)" : "transparent"}
                 stroke={isSelected ? "#375A4E" : "transparent"}
                 strokeWidth={2}
@@ -87,6 +92,29 @@ export default function CameraScreen() {
             );
           })}
           </Svg>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityLabel="인식된 문장 선택"
+            onPress={(event) => {
+              if (isRecognizing) return;
+              const { locationX, locationY } = event.nativeEvent;
+              let closestIndex = -1;
+              let closestDistance = Infinity;
+              ocrLines.forEach((line, index) => {
+                const frame = getAdjustedFrame(line.frame);
+                const dx = Math.max(frame.left - locationX, 0, locationX - frame.left - frame.width);
+                const dy = Math.max(frame.top - locationY, 0, locationY - frame.top - frame.height);
+                if (dx > 12 || dy > 8) return;
+                const distance = dx * dx + dy * dy;
+                if (distance < closestDistance) {
+                  closestDistance = distance;
+                  closestIndex = index;
+                }
+              });
+              if (closestIndex !== -1) handleLinePress(closestIndex);
+            }}
+          />
+        </View>
         </View>
         <View
           style={[
@@ -95,7 +123,7 @@ export default function CameraScreen() {
           ]}
         >
           <Text style={{ color: "white", textAlign: "center", marginBottom: 8 }}>
-            {selectionStart === null ? "첫 어절을 선택해 주세요" : selectionEnd === null ? "마지막 어절을 선택해 주세요" : "다시 누르면 새로 선택할 수 있어요"}
+            {isRecognizing ? "문장을 인식하고 있어요" : selectionStart === null ? "첫 어절을 선택해 주세요" : selectionEnd === null ? "마지막 어절을 선택해 주세요" : "다시 누르면 새로 선택할 수 있어요"}
           </Text>
           <View style={styles.selectionButtons}>
           <TouchableOpacity onPress={resetCamera} style={styles.cancelButton}>
@@ -103,7 +131,7 @@ export default function CameraScreen() {
           </TouchableOpacity>
           <TouchableOpacity onPress={handleComplete} style={styles.saveButton}>
             <Text style={styles.buttonText}>
-              {selectedIndices.length > 0 ? "선택 완료" : "문장 터치"}
+              {selectedIndices.length > 0 ? "선택 완료" : "저장하기"}
             </Text>
           </TouchableOpacity>
           </View>
@@ -114,12 +142,15 @@ export default function CameraScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={styles.frameContainer}>
       <CameraView
         ref={cameraRef}
-        style={styles.camera}
+        style={[styles.imageFrame, { width: frameWidth }]}
         facing="back"
+        ratio="4:3"
         animateShutter={false}
       />
+      </View>
       <View style={[styles.overlay, { paddingBottom: insets.bottom }]}>
         <Text style={styles.guideText}>문장이 잘 보이게 찍어주세요</Text>
         <View style={styles.shutterContainer}>
@@ -193,7 +224,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.body3,
     fontWeight: "700",
   },
-  camera: { flex: 1 },
+  frameContainer: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 130 },
+  imageFrame: { aspectRatio: 3 / 4, overflow: "hidden", backgroundColor: "black" },
   previewImage: { width: "100%", height: "100%", backgroundColor: "black" },
   overlay: {
     position: "absolute",

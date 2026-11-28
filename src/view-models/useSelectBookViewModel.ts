@@ -1,5 +1,6 @@
 import * as bookService from "@/services/bookService";
 import * as sentenceService from "@/services/sentenceService";
+import { uploadPhoto } from "@/services/photoService";
 import * as userService from "@/services/userService";
 import { Book } from "@/types/book";
 import { StackActions } from "@react-navigation/native";
@@ -17,6 +18,7 @@ export const useSelectBookViewModel = () => {
   const router = useRouter();
   const navigation = useNavigation();
   const params = useLocalSearchParams();
+  const photoUri = Array.isArray(params.photoUri) ? params.photoUri[0] : params.photoUri;
 
   const content = (
     Array.isArray(params.content) ? params.content[0] : params.content
@@ -44,11 +46,13 @@ export const useSelectBookViewModel = () => {
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
   const [showSuccess, setShowSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [isAddBookModalVisible, setIsAddBookModalVisible] = useState(false);
 
   const handleCancel = useCallback(() => {
-    router.replace("/(tabs)");
-  }, [router]);
+    if (photoUri) router.back();
+    else router.replace("/(tabs)");
+  }, [router, photoUri]);
 
   useFocusEffect(
     useCallback(() => {
@@ -109,6 +113,20 @@ export const useSelectBookViewModel = () => {
   };
 
   const handleSelectBook = async (bookId: number) => {
+    if (saving) return;
+    if (photoUri) {
+      setSaving(true);
+      try {
+        await uploadPhoto(bookId, photoUri);
+        setShowSuccess(true);
+      } catch (error) {
+        console.error("사진 저장 실패:", error);
+        showToast("사진을 저장하지 못했습니다. 다시 시도해 주세요.", "error");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (isShareMode && sharedImageUri) {
       router.push({
         pathname: `/book-detail/[id]`,
@@ -153,6 +171,8 @@ export const useSelectBookViewModel = () => {
   return {
     router,
     content,
+    photoUri,
+    saving,
     books,
     loading,
     showSuccess,
