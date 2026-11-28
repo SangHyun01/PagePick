@@ -1,12 +1,13 @@
 import TextRecognition, {
   TextRecognitionScript,
+  type Frame,
+  type CornerPoints,
 } from "@react-native-ml-kit/text-recognition";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
-import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Image, LayoutChangeEvent } from "react-native";
+import { LayoutChangeEvent } from "react-native";
 import { showToast } from "@/lib/appFeedback";
 
 export const useCameraViewModel = () => {
@@ -15,8 +16,13 @@ export const useCameraViewModel = () => {
   const cameraRef = useRef<CameraView>(null);
 
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
-  const [ocrLines, setOcrLines] = useState<any[]>([]);
-  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [ocrLines, setOcrLines] = useState<{ text: string; frame: Frame; cornerPoints?: CornerPoints }[]>([]);
+  const [selectionStart, setSelectionStart] = useState<number | null>(null);
+  const [selectionEnd, setSelectionEnd] = useState<number | null>(null);
+  const selectedIndices = selectionStart === null ? [] : Array.from(
+    { length: Math.abs((selectionEnd ?? selectionStart) - selectionStart) + 1 },
+    (_, index) => Math.min(selectionStart, selectionEnd ?? selectionStart) + index,
+  );
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
   const [viewSize, setViewSize] = useState({ width: 0, height: 0 });
 
@@ -25,30 +31,28 @@ export const useCameraViewModel = () => {
     try {
       const photo = await cameraRef.current.takePictureAsync({
         shutterSound: false,
-        quality: 0.8,
+        quality: 1,
       });
       if (!photo) return;
 
-      const manipResult = await manipulateAsync(
-        photo.uri,
-        [{ resize: { width: 900 } }],
-        { format: SaveFormat.JPEG },
-      );
-
-      setCapturedImage(manipResult.uri);
-      Image.getSize(manipResult.uri, (width, height) => {
-        setImageSize({ width, height });
-      });
+      setCapturedImage(photo.uri);
+      setImageSize({ width: photo.width, height: photo.height });
 
       const result = await TextRecognition.recognize(
-        manipResult.uri,
+        photo.uri,
         TextRecognitionScript.KOREAN,
       );
 
-      const allLines: any[] =
-        result.blocks?.flatMap((block) => block.lines) || [];
-      setOcrLines(allLines);
-      setSelectedIndices([]);
+      const words = result.blocks.flatMap((block) => block.lines.flatMap((line) => {
+        const elements = (line.elements ?? []).filter(
+          (element): element is typeof element & { frame: Frame } => !!element.frame && !!element.text.trim(),
+        );
+        if (elements.length > 0) return elements;
+        return line.frame && line.text.trim() ? [{ text: line.text, frame: line.frame, cornerPoints: line.cornerPoints }] : [];
+      }));
+      setOcrLines(words);
+      setSelectionStart(null);
+      setSelectionEnd(null);
     } catch (error) {
       console.error(error);
       showToast("사진 처리 중 문제가 발생했습니다.", "error");
@@ -59,13 +63,17 @@ export const useCameraViewModel = () => {
     setCapturedImage(null);
     setOcrLines([]);
     setImageSize({ width: 0, height: 0 });
-    setSelectedIndices([]);
+    setSelectionStart(null);
+    setSelectionEnd(null);
   };
 
   const handleLinePress = (index: number) => {
-    setSelectedIndices((prev) =>
-      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index],
-    );
+    if (selectionStart === null || selectionEnd !== null) {
+      setSelectionStart(index);
+      setSelectionEnd(null);
+    } else {
+      setSelectionEnd(index);
+    }
   };
 
   const handleComplete = async () => {
@@ -86,7 +94,7 @@ export const useCameraViewModel = () => {
     });
   };
 
-  const getAdjustedFrame = (frame: any) => {
+  const getAdjustedFrame = (frame: Frame) => {
     if (imageSize.width === 0 || viewSize.width === 0) return frame;
 
     const scaleX = viewSize.width / imageSize.width;
@@ -118,6 +126,8 @@ export const useCameraViewModel = () => {
     capturedImage,
     ocrLines,
     selectedIndices,
+    selectionStart,
+    selectionEnd,
     takePicture,
     resetCamera,
     handleLinePress,

@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Polygon } from "react-native-svg";
 
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
@@ -20,6 +21,8 @@ export default function CameraScreen() {
     capturedImage,
     ocrLines,
     selectedIndices,
+    selectionStart,
+    selectionEnd,
     takePicture,
     resetCamera,
     handleLinePress,
@@ -65,30 +68,25 @@ export default function CameraScreen() {
             resizeMode="cover"
             onLayout={onImageLayout}
           />
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="box-none">
           {ocrLines.map((line, index) => {
             const frame = getAdjustedFrame(line.frame);
             const isSelected = selectedIndices.includes(index);
+            const points = line.cornerPoints?.length === 4 && line.frame.width > 0 && line.frame.height > 0
+              ? line.cornerPoints.map((point) => `${frame.left + (point.x - line.frame.left) * frame.width / line.frame.width},${frame.top + (point.y - line.frame.top) * frame.height / line.frame.height}`).join(" ")
+              : `${frame.left},${frame.top} ${frame.left + frame.width},${frame.top} ${frame.left + frame.width},${frame.top + frame.height} ${frame.left},${frame.top + frame.height}`;
             return (
-              <TouchableOpacity
+              <Polygon
                 key={index}
-                activeOpacity={0.8}
+                points={points}
                 onPress={() => handleLinePress(index)}
-                style={{
-                  position: "absolute",
-                  left: frame.left,
-                  top: frame.top,
-                  width: frame.width,
-                  height: frame.height,
-                  backgroundColor: isSelected
-                    ? "rgba(145, 184, 150, 0.36)"
-                    : "transparent",
-                  borderColor: isSelected ? "#375A4E" : "transparent",
-                  borderWidth: isSelected ? 2 : 1,
-                  borderRadius: 4,
-                }}
+                fill={isSelected ? "rgba(145, 184, 150, 0.36)" : "transparent"}
+                stroke={isSelected ? "#375A4E" : "transparent"}
+                strokeWidth={2}
               />
             );
           })}
+          </Svg>
         </View>
         <View
           style={[
@@ -96,6 +94,10 @@ export default function CameraScreen() {
             { bottom: SIZES.padding * 1.25 + insets.bottom },
           ]}
         >
+          <Text style={{ color: "white", textAlign: "center", marginBottom: 8 }}>
+            {selectionStart === null ? "첫 어절을 선택해 주세요" : selectionEnd === null ? "마지막 어절을 선택해 주세요" : "다시 누르면 새로 선택할 수 있어요"}
+          </Text>
+          <View style={styles.selectionButtons}>
           <TouchableOpacity onPress={resetCamera} style={styles.cancelButton}>
             <Text style={[styles.buttonText, styles.cancelButtonText]}>다시 찍기</Text>
           </TouchableOpacity>
@@ -104,6 +106,7 @@ export default function CameraScreen() {
               {selectedIndices.length > 0 ? "선택 완료" : "문장 터치"}
             </Text>
           </TouchableOpacity>
+          </View>
         </View>
       </View>
     );
@@ -230,10 +233,9 @@ const styles = StyleSheet.create({
     bottom: SIZES.padding * 1.25,
     left: 0,
     right: 0,
-    flexDirection: "row",
-    justifyContent: "space-evenly",
     zIndex: 20,
   },
+  selectionButtons: { flexDirection: "row", justifyContent: "space-evenly" },
   cancelButton: {
     padding: SIZES.base * 2,
     backgroundColor: "rgba(255, 253, 252, 0.92)",
