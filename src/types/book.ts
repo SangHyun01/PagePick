@@ -6,6 +6,8 @@ export interface Book {
   cover_url: string;
   author?: string;
   isbn?: string;
+  metadata_source?: string | null;
+  yes24?: import("@/services/yes24Service").Yes24Book;
   total_pages?: number | null;
   status: BookStatus;
   rating?: number | null;

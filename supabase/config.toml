@@ -12,6 +12,12 @@ enabled = true
 verify_jwt = true
 import_map = "./functions/book-search/deno.json"
 entrypoint = "./functions/book-search/index.ts"
+
+[functions.yes24-book-lookup]
+enabled = true
+verify_jwt = true
+import_map = "./functions/yes24-book-lookup/deno.json"
+entrypoint = "./functions/yes24-book-lookup/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/notion-export-test/*.html" ]

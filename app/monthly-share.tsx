@@ -1,4 +1,4 @@
-import { useSpineColor } from "@/components/BookshelfSpine";
+import { useSpineColor, useSpineImage } from "@/components/BookshelfSpine";
 import { showToast } from "@/lib/appFeedback";
 import { fetchMonthlySummary } from "@/services/monthlySummaryService";
 import { Book } from "@/types/book";
@@ -6,8 +6,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import ViewShot from "react-native-view-shot";
 
 const themes = {
@@ -18,11 +18,14 @@ const themes = {
 type Theme = keyof typeof themes;
 type Summary = Awaited<ReturnType<typeof fetchMonthlySummary>>;
 
-function MiniBook({ book }: { book: Book }) {
+function MiniBook({ book, onReady }: { book: Book; onReady: (id: number) => void }) {
   const color = useSpineColor(book);
+  const { imageUri, checking, onImageError } = useSpineImage(book);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
+  useEffect(() => { if (!checking && (!imageUri || loadedUri === imageUri)) onReady(book.id); }, [checking, imageUri, loadedUri, book.id, onReady]);
   const characters = Array.from(book.title.replace(/\s+/g, ""));
   const title = (characters.length > 10 ? [...characters.slice(0, 9), "…"] : characters).join("\n");
-  return <View style={[styles.miniBook, { backgroundColor: color, height: 108 + Math.abs(book.id * 7) % 13 }]}><View style={styles.bookLine} /><Text style={styles.miniTitle} numberOfLines={10}>{title}</Text><View style={styles.bookLineBottom} /></View>;
+  return <View style={[styles.miniBook, { backgroundColor: imageUri ? "transparent" : color, borderWidth: imageUri ? 0 : 1, height: 108 + Math.abs(book.id * 7) % 13 }]}>{imageUri ? <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="contain" onLoad={() => setLoadedUri(imageUri)} onError={onImageError} /> : <><View style={styles.bookLine} /><Text style={styles.miniTitle} numberOfLines={10}>{title}</Text><View style={styles.bookLineBottom} /></>}</View>;
 }
 
 export default function MonthlyShareScreen() {
@@ -39,13 +42,15 @@ export default function MonthlyShareScreen() {
   const [showSentences, setShowSentences] = useState(true);
   const [showTime, setShowTime] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const [readyBooks, setReadyBooks] = useState<Set<number>>(() => new Set());
+  const markBookReady = useCallback((id: number) => setReadyBooks((previous) => previous.has(id) ? previous : new Set(previous).add(id)), []);
   const shot = useRef<ViewShot>(null);
   const colors = themes[theme];
 
   useEffect(() => {
     let alive = true;
     if (!validMonth) { setError(true); setLoading(false); return; }
-    setLoading(true); setError(false); setPageIndex(0);
+    setLoading(true); setError(false); setPageIndex(0); setReadyBooks(new Set());
     fetchMonthlySummary(year, month).then((data) => { if (alive) setSummary(data); }).catch((err) => { console.error("Monthly summary failed:", err); if (alive) setError(true); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [year, month, validMonth]);
@@ -61,8 +66,9 @@ export default function MonthlyShareScreen() {
   const pages = summary?.books.reduce((sum, book) => sum + (book.total_pages ?? 0), 0) ?? 0;
   const missingPages = summary?.books.filter((book) => !book.total_pages).length ?? 0;
   const seconds = summary?.durationSeconds ?? 0;
+  const imagesReady = rows.every((row) => row.every((book) => readyBooks.has(book.id)));
   const capture = async (action: "save" | "share") => {
-    if (busy || !summary || !shot.current?.capture) return;
+    if (busy || !summary || !imagesReady || !shot.current?.capture) return;
     setBusy(true);
     try {
       if (action === "save") {
@@ -85,6 +91,7 @@ export default function MonthlyShareScreen() {
       <ViewShot ref={shot} options={{ format: "png", quality: 1, result: "tmpfile" }} style={[styles.card, { backgroundColor: colors.bg }]}>
         <Text style={[styles.eyebrow, { color: colors.muted }]}>한 권씩 채워온 나의 시간</Text>
         <Text style={[styles.cardTitle, { color: colors.text }]}>{year}년 {month}월의 책장</Text>
+        {summary.books.some((book) => book.yes24) && <Text style={[styles.note, { color: colors.muted }]}>도서 정보 제공: 예스24</Text>}
         {currentPage === 0 && <><View style={styles.stats}>
           <View style={styles.stat}><Text style={[styles.statValue, { color: colors.text }]}>{summary.books.length}권</Text><Text style={[styles.statLabel, { color: colors.muted }]}>완독한 책</Text></View>
           {showPages && <View style={styles.stat}><Text style={[styles.statValue, { color: colors.text }]}>{pages.toLocaleString()}p</Text><Text style={[styles.statLabel, { color: colors.muted }]}>완독 책 페이지</Text></View>}
@@ -92,7 +99,7 @@ export default function MonthlyShareScreen() {
           {showTime && <View style={styles.stat}><Text style={[styles.statValue, { color: colors.text }]}>{Math.floor(seconds / 3600)}시간 {Math.floor(seconds % 3600 / 60)}분</Text><Text style={[styles.statLabel, { color: colors.muted }]}>독서 시간</Text></View>}
         </View>
         {showPages && missingPages > 0 && <Text style={[styles.note, { color: colors.muted }]}>페이지 미입력 {missingPages}권 제외</Text>}</>}
-        {rows.length ? rows.map((row, index) => <View key={index} style={styles.cardShelf}><View style={styles.booksRow}>{row.map((book) => <MiniBook key={book.id} book={book} />)}</View><View style={[styles.board, { backgroundColor: colors.shelf }]} /></View>) : <Text style={[styles.emptyCard, { color: colors.muted }]}>이번 달 완독한 책이 아직 없어요</Text>}
+        {rows.length ? rows.map((row, index) => <View key={index} style={styles.cardShelf}><View style={styles.booksRow}>{row.map((book) => <MiniBook key={book.id} book={book} onReady={markBookReady} />)}</View><View style={[styles.board, { backgroundColor: colors.shelf }]} /></View>) : <Text style={[styles.emptyCard, { color: colors.muted }]}>이번 달 완독한 책이 아직 없어요</Text>}
         {pageCount > 1 && <Text style={[styles.pageNumber, { color: colors.muted }]}>{currentPage + 1} / {pageCount}</Text>}
         <Text style={[styles.brand, { color: colors.text }]}>PagePick</Text><Text style={[styles.tagline, { color: colors.muted }]}>책 속의 문장, 나만의 기록.</Text>
       </ViewShot>
@@ -106,7 +113,8 @@ export default function MonthlyShareScreen() {
       <Text style={styles.sectionTitle}>공유할 통계</Text><Text style={styles.helper}>완독한 책은 항상 표시돼요</Text>
       {([["완독 책 페이지", showPages, setShowPages], ["저장한 문장", showSentences, setShowSentences], ["독서 시간", showTime, setShowTime]] as const).map(([label, checked, toggle]) => <TouchableOpacity key={label} style={styles.checkRow} onPress={() => toggle(!checked)} accessibilityRole="checkbox" accessibilityState={{ checked }}><Ionicons name={checked ? "checkbox" : "square-outline"} size={22} color={checked ? "#375A4E" : "#AAB4AC"} /><Text style={styles.checkText}>{label}</Text></TouchableOpacity>)}
       <Text style={styles.helper}>문장과 독서 시간은 선택한 달의 전체 기록이에요.</Text>
-      <View style={styles.buttons}><TouchableOpacity disabled={busy} style={[styles.button, styles.secondary]} onPress={() => void capture("save")}><Text style={styles.secondaryText}>이미지 저장</Text></TouchableOpacity><TouchableOpacity disabled={busy} style={[styles.button, styles.primary]} onPress={() => void capture("share")}><Text style={styles.primaryText}>{busy ? "준비 중..." : "공유하기"}</Text></TouchableOpacity></View>
+      {!imagesReady && <Text style={styles.helper}>책등 이미지를 불러오고 있어요.</Text>}
+      <View style={styles.buttons}><TouchableOpacity disabled={busy || !imagesReady} style={[styles.button, styles.secondary, (busy || !imagesReady) && { opacity: 0.5 }]} onPress={() => void capture("save")}><Text style={styles.secondaryText}>이미지 저장</Text></TouchableOpacity><TouchableOpacity disabled={busy || !imagesReady} style={[styles.button, styles.primary, (busy || !imagesReady) && { opacity: 0.5 }]} onPress={() => void capture("share")}><Text style={styles.primaryText}>{busy ? "준비 중..." : "공유하기"}</Text></TouchableOpacity></View>
     </ScrollView>}
   </View>;
 }

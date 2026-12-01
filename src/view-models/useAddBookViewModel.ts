@@ -34,6 +34,8 @@ export const useAddBookViewModel = () => {
       setCoverUri(Array.isArray(params.image) ? params.image[0] : params.image);
     if (params.isbn)
       setIsbn(Array.isArray(params.isbn) ? params.isbn[0] : params.isbn);
+    if (params.pages)
+      setTotalPages(Array.isArray(params.pages) ? params.pages[0] : params.pages);
   }, [params]);
 
   const handleAnimationFinish = () => {
@@ -106,13 +108,19 @@ export const useAddBookViewModel = () => {
     }
     setLoading(true);
     try {
+      const fromYes24 = params.yes24 === "true";
+      const originalTitle = Array.isArray(params.title) ? params.title[0] : params.title;
+      const originalAuthor = Array.isArray(params.author) ? params.author[0] : params.author;
+      const originalImage = Array.isArray(params.image) ? params.image[0] : params.image;
+      const originalPages = Array.isArray(params.pages) ? params.pages[0] : params.pages;
       let bookToAdd: any = {
-        title: title.trim(),
-        author: author.trim(),
-        cover_url: coverUri,
+        title: fromYes24 && title.trim() === originalTitle?.trim() ? `ISBN ${isbn}` : title.trim(),
+        author: fromYes24 && author.trim() === (originalAuthor ?? "").trim() ? "" : author.trim(),
+        cover_url: fromYes24 && coverUri === originalImage ? "" : coverUri,
         isbn: isbn,
         status: status,
-        total_pages: pages,
+        total_pages: fromYes24 && totalPages === (originalPages ?? "") ? null : pages,
+        ...(fromYes24 ? { metadata_source: "yes24" } : {}),
       };
 
       if (status === "reading") {
@@ -139,6 +147,7 @@ export const useAddBookViewModel = () => {
     setAuthor,
     totalPages,
     setTotalPages,
+    yes24Link: params.yes24 === "true" && typeof params.yes24Link === "string" ? params.yes24Link : "",
     coverUri,
     loading,
     isSuccess,

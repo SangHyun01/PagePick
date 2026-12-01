@@ -190,9 +190,9 @@ export const useBookDetailViewModel = ({
     }
     try {
       await bookService.updateBookDetails(bookId, {
-        title: editTitle,
-        author: editAuthor,
-        total_pages: pages,
+        ...(book?.metadata_source !== "yes24" || editTitle !== book.title ? { title: editTitle } : {}),
+        ...(book?.metadata_source !== "yes24" || editAuthor !== (book.author ?? "") ? { author: editAuthor } : {}),
+        ...(book?.metadata_source !== "yes24" || pages !== (book.total_pages ?? null) ? { total_pages: pages } : {}),
         ...(book?.status === "finished" ? { finished_at: finishedAt } : {}),
       });
       setBook((prev) =>

@@ -80,6 +80,7 @@ export default function SelectBookScreen() {
         </Text>
         )}
       </View>
+      {books.some((book) => book.yes24) && <Text style={{ color: "#78857E", fontSize: 11, marginHorizontal: SIZES.padding }}>도서 정보 제공: 예스24</Text>}
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 20 }} />

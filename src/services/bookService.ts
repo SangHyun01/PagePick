@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase";
 import { trackEvent } from "../lib/analytics";
 import { Book } from "../types/book";
+import { enrichBook, lookupYes24Book } from "./yes24Service";
 
 // ISBN으로 책 검색
 export const searchBookByIsbn = async (isbn: string) => {
@@ -8,14 +9,13 @@ export const searchBookByIsbn = async (isbn: string) => {
     throw new Error(`ISBN 바코드가 아닌 것 같습니다.\n(스캔된 번호: ${isbn})`);
   }
 
-  const { data, error } = await supabase.functions.invoke<{
-    book: { title: string; author: string; image: string } | null;
-  }>("book-search", { body: { isbn } });
-  if (error) {
+  try {
+    const book = await lookupYes24Book(isbn);
+    return book ? { ...book, image: book.cover } : null;
+  } catch (error) {
     console.error("Book search failed:", error);
     throw new Error("도서 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.");
   }
-  return data?.book ?? null;
 };
 
 // 이미지 업로드
@@ -51,7 +51,7 @@ export const fetchBooks = async (): Promise<Book[]> => {
     .order("created_at", { ascending: false });
 
   if (error) throw error;
-  return data || [];
+  return Promise.all((data || []).map(enrichBook));
 };
 
 // 책 추가
@@ -147,5 +147,5 @@ export const getBookById = async (id: number): Promise<Book | null> => {
     console.error("Error fetching book by id:", error);
     throw error;
   }
-  return data;
+  return data ? enrichBook(data) : null;
 };

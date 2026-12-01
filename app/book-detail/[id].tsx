@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   StyleSheet,
@@ -44,7 +45,6 @@ const TAGS = [
 export default function BookDetailScreen() {
   const params = useLocalSearchParams();
   const bookId = Number(params.id);
-  const coverUrl = params.cover_url as string;
   const [activeTab, setActiveTab] = useState<"sentence" | "memo" | "album">(
     "sentence",
   );
@@ -201,8 +201,8 @@ export default function BookDetailScreen() {
       </View>
 
       <View style={styles.bookInfoSection}>
-        {coverUrl && (
-          <Image source={{ uri: coverUrl }} style={styles.smallCover} />
+        {book.cover_url && (
+          <Image source={{ uri: book.cover_url }} style={styles.smallCover} />
         )}
         <View style={styles.infoText}>
           <Text style={styles.infoTitle}>{book.title}</Text>
@@ -214,6 +214,10 @@ export default function BookDetailScreen() {
             <Text style={styles.infoCountDivider}>|</Text>
             <Text style={styles.infoCount}>앨범 {photos.length}</Text>
           </View>
+          {book.yes24?.link && <Text accessibilityRole="link" style={styles.yes24Link} onPress={() => {
+            const link = book.yes24?.link;
+            if (link && /^https:\/\/(?:www\.)?yes24\.com\//i.test(link)) void Linking.openURL(link);
+          }}>도서 정보 제공: 예스24 · 상품 보기 ↗</Text>}
           {book.started_at && (
             <Text style={styles.infoDate}>
               {(() => {
@@ -1013,6 +1017,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
+  yes24Link: { color: "#87958C", fontSize: 10, marginTop: 5 },
   infoCount: {
     fontSize: SIZES.body4,
     color: "#557A68",

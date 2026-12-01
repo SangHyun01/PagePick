@@ -8,6 +8,7 @@ import { Stack } from "expo-router";
 import {
   ActivityIndicator,
   Image,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -25,6 +26,7 @@ export default function AddBookScreen() {
     setAuthor,
     totalPages,
     setTotalPages,
+    yes24Link,
     coverUri,
     loading,
     isSuccess,
@@ -118,6 +120,9 @@ export default function AddBookScreen() {
             placeholder="저자를 입력하세요"
             placeholderTextColor="#9AA69E"
           />
+          {yes24Link && <Text style={{ color: "#557A68", fontSize: 12, marginTop: 8 }} onPress={() => {
+            if (/^https:\/\/(?:www\.)?yes24\.com\//i.test(yes24Link)) void Linking.openURL(yes24Link);
+          }}>도서 정보 제공: 예스24 · 상품 보기 ↗</Text>}
 
           <Text style={styles.label}>전체 페이지 (선택)</Text>
           <TextInput style={styles.input} value={totalPages} onChangeText={setTotalPages}

@@ -4,6 +4,7 @@ import { spineWidth } from "@/lib/bookPages";
 import { Book, BookStatus } from "@/types/book";
 import { useBookshelfViewModel } from "@/view-models/useBookshelfViewModel";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
 import LinearGradient from "react-native-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +13,10 @@ import {
   Animated,
   Easing,
   FlatList,
+  Image,
+  Linking,
   Modal,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -31,7 +35,7 @@ const STATUS_MAP: Record<BookStatus | "all", string> = {
 };
 const STATUS_OPTIONS = Object.keys(STATUS_MAP) as (BookStatus | "all")[];
 
-type OpeningBook = { book: Book; x: number; y: number; width: number; height: number; color: string };
+type OpeningBook = { book: Book; x: number; y: number; width: number; height: number; color: string; imageUri?: string };
 
 function OpeningAnimation({ item, onFinish }: { item: OpeningBook; onFinish: () => void }) {
   const progress = useRef(new Animated.Value(0)).current;
@@ -42,13 +46,13 @@ function OpeningAnimation({ item, onFinish }: { item: OpeningBook; onFinish: () 
   }, [onFinish, progress]);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Animated.View style={[styles.openingSpine, { position: "absolute", left: item.x, top: item.y, width: item.width, height: item.height, backgroundColor: item.color, transform: [
+      <Animated.View style={[styles.openingSpine, item.imageUri && styles.openingImageSpine, { position: "absolute", left: item.x, top: item.y, width: item.width, height: item.height, backgroundColor: item.imageUri ? "transparent" : item.color, transform: [
         { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) },
         { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
       ] }]}>
-          <View style={styles.openingTopLine} />
+          {item.imageUri ? <Image source={{ uri: item.imageUri }} style={StyleSheet.absoluteFill} resizeMode="contain" /> : <><View style={styles.openingTopLine} />
           <Text style={styles.openingSpineTitle}>{Array.from(item.book.title.replace(/\s+/g, "")).slice(0, 11).join("\n")}</Text>
-          <View style={styles.openingBottomLine} />
+          <View style={styles.openingBottomLine} /></>}
       </Animated.View>
     </View>
   );
@@ -58,6 +62,8 @@ export default function BookshelfScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const [opening, setOpening] = useState<OpeningBook | null>(null);
+  const [infoBook, setInfoBook] = useState<Book | null>(null);
+  const [showLongPressHint, setShowLongPressHint] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const rootRef = useRef<View>(null);
   const openingRef = useRef(false);
@@ -77,6 +83,17 @@ export default function BookshelfScreen() {
     selectedStatus,
     handleStatusChange,
   } = useBookshelfViewModel();
+  useEffect(() => {
+    if (isLoading || books.length === 0) return;
+    let active = true;
+    void AsyncStorage.getItem("bookshelf_long_press_hint_seen").then((seen) => {
+      if (active && !seen) {
+        setShowLongPressHint(true);
+        void AsyncStorage.setItem("bookshelf_long_press_hint_seen", "1").catch(() => {});
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [isLoading, books.length]);
   const shelves = useMemo(() => {
     const rows: Book[][] = [];
     const available = Math.max(1, width - PADDING * 2 - 20);
@@ -88,7 +105,7 @@ export default function BookshelfScreen() {
       return date.getFullYear() === selectedMonth.getFullYear() && date.getMonth() === selectedMonth.getMonth();
     }) : filteredBooks;
     for (const book of visibleBooks) {
-      const bookWidth = spineWidth(book.total_pages) + 4;
+      const bookWidth = spineWidth() + 4;
       if (row.length && used + bookWidth > available) {
         rows.push(row);
         row = [];
@@ -147,9 +164,11 @@ export default function BookshelfScreen() {
 
   const renderShelf = ({ item }: { item: Book[] }) => (
     <View style={styles.shelf}>
+      <View pointerEvents="none" style={styles.shelfBackdrop} />
       <View style={styles.shelfBooks}>
         {item.map((book) => (
           <BookshelfSpine key={book.id} book={book} disabled={opening !== null} selected={opening?.book.id === book.id}
+            onLongPress={() => { setShowLongPressHint(false); setInfoBook(book); }}
             onStart={(layout) => {
               if (openingRef.current) return;
               openingRef.current = true;
@@ -219,6 +238,8 @@ export default function BookshelfScreen() {
         <TouchableOpacity style={styles.shareMonthButton} onPress={() => router.push({ pathname: "/monthly-share", params: { year: String(selectedMonth.getFullYear()), month: String(selectedMonth.getMonth() + 1) } })}><Ionicons name="share-social-outline" size={16} color="#375A4E" /><Text style={styles.shareMonthText}>월간 책장 공유</Text></TouchableOpacity>
       </View>}
       {selectedStatus === "finished" && books.some((book) => book.status === "finished" && !book.finished_at) && <Text style={styles.missingDateHint}>완독일이 없는 책은 전체 탭에서 책 정보 수정 후 월별 책장에 표시돼요.</Text>}
+      {showLongPressHint && <Pressable onPress={() => setShowLongPressHint(false)} accessibilityLabel="안내 닫기" style={styles.longPressHint}><Ionicons name="hand-left-outline" size={15} color="#557A68" /><Text style={styles.longPressHintText}>책등을 길게 누르면 책 정보를 볼 수 있어요</Text><Ionicons name="close" size={16} color="#87958C" /></Pressable>}
+      {books.some((book) => book.yes24) && <Text style={styles.missingDateHint}>도서 정보 및 책등 이미지 제공: 예스24</Text>}
 
       {isLoading ? (
         <View style={styles.center}>
@@ -244,6 +265,21 @@ export default function BookshelfScreen() {
       </TouchableOpacity>
 
       {opening && <OpeningAnimation item={opening} onFinish={finishOpening} />}
+
+      <Modal visible={!!infoBook} transparent animationType="fade" onRequestClose={() => setInfoBook(null)}>
+        <View style={styles.bookInfoOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setInfoBook(null)} accessibilityLabel="책 정보 닫기" />
+          <View style={styles.bookInfoCard} accessibilityViewIsModal>
+            <TouchableOpacity style={styles.bookInfoClose} onPress={() => setInfoBook(null)} accessibilityLabel="닫기"><Ionicons name="close" size={20} color="#78857E" /></TouchableOpacity>
+            <Text style={styles.openingInfoTitle}>{infoBook?.title}</Text>
+            {!!infoBook?.author && <Text style={styles.openingInfoAuthor}>{infoBook.author}</Text>}
+            {!!infoBook?.yes24?.link && <Text style={styles.bookInfoSource} onPress={() => {
+              const link = infoBook.yes24?.link;
+              if (link && /^https:\/\/(?:www\.)?yes24\.com\//i.test(link)) void Linking.openURL(link);
+            }}>도서 정보 제공: 예스24 · 상품 보기 ↗</Text>}
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={isAddBookModalVisible}
@@ -415,9 +451,12 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.padding,
   },
   shelf: { marginBottom: 18, paddingTop: 28 },
+  shelfBackdrop: { position: "absolute", top: 14, left: 3, right: 3, bottom: 17, backgroundColor: "#E8E2D7", borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   monthRow: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: PADDING, marginBottom: 4 },
   monthLabel: { color: "#24332D", fontSize: 16, fontWeight: "700" },
   missingDateHint: { color: "#87958C", fontSize: 11, marginHorizontal: PADDING, marginTop: 5, lineHeight: 16 },
+  longPressHint: { flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: PADDING, marginTop: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#E8EFEA" },
+  longPressHintText: { flex: 1, color: "#557A68", fontSize: 12 },
   shareMonthButton: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#E8EFEA", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12 },
   shareMonthText: { color: "#375A4E", fontSize: 12, fontWeight: "700" },
   shelfBooks: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 10 },
@@ -425,9 +464,16 @@ const styles = StyleSheet.create({
   shelfEdge: { height: 8, marginHorizontal: 3, backgroundColor: "#A79279", borderBottomLeftRadius: 3, borderBottomRightRadius: 3, opacity: 0.8 },
   shelfShadow: { position: "absolute", left: 4, right: 4, bottom: -12, height: 12, borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
   openingSpine: { borderRadius: 4, alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(32,42,35,0.2)", elevation: 3 },
+  openingImageSpine: { borderWidth: 0, elevation: 0 },
   openingTopLine: { width: "65%", height: 1, backgroundColor: "rgba(255,255,255,0.45)", marginTop: 12, marginBottom: 9 },
   openingBottomLine: { position: "absolute", bottom: 12, width: "65%", height: 1, backgroundColor: "rgba(255,255,255,0.4)" },
   openingSpineTitle: { color: "#FFFEF8", fontWeight: "700", fontSize: 12, lineHeight: 13, textAlign: "center" },
+  bookInfoOverlay: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "rgba(36,51,45,0.30)", paddingHorizontal: 28 },
+  bookInfoCard: { width: "100%", maxWidth: 320, backgroundColor: "#FFFEFA", borderWidth: 1, borderColor: "#E1E7DF", borderRadius: 18, paddingHorizontal: 20, paddingTop: 25, paddingBottom: 22, shadowColor: "#24332D", shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
+  bookInfoClose: { position: "absolute", right: 8, top: 8, padding: 6, zIndex: 1 },
+  bookInfoSource: { color: "#557A68", fontSize: 11, marginTop: 10 },
+  openingInfoTitle: { color: "#24332D", fontSize: 13, fontWeight: "700" },
+  openingInfoAuthor: { color: "#78857E", fontSize: 11, marginTop: 3 },
   floatingButton: {
     position: "absolute",
     bottom: SIZES.padding,

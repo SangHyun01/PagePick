@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { Book } from "@/types/book";
+import { enrichBook } from "@/services/yes24Service";
 
 export async function fetchMonthlySummary(year: number, month: number) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
@@ -20,5 +21,5 @@ export async function fetchMonthlySummary(year: number, month: number) {
     durationSeconds += (result.data ?? []).reduce((sum, session) => sum + (session.duration_seconds || 0), 0);
     if (!result.data || result.data.length < batchSize) break;
   }
-  return { books: (bookResult.data ?? []) as Book[], sentences: sentenceResult.count ?? 0, durationSeconds };
+  return { books: await Promise.all(((bookResult.data ?? []) as Book[]).map(enrichBook)), sentences: sentenceResult.count ?? 0, durationSeconds };
 }
