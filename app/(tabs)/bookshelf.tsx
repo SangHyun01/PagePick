@@ -58,6 +58,7 @@ export default function BookshelfScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const [opening, setOpening] = useState<OpeningBook | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
   const rootRef = useRef<View>(null);
   const openingRef = useRef(false);
   useFocusEffect(useCallback(() => { openingRef.current = false; setOpening(null); }, []));
@@ -81,7 +82,12 @@ export default function BookshelfScreen() {
     const available = Math.max(1, width - PADDING * 2 - 20);
     let row: Book[] = [];
     let used = 0;
-    for (const book of filteredBooks) {
+    const visibleBooks = selectedStatus === "finished" ? filteredBooks.filter((book) => {
+      if (!book.finished_at) return false;
+      const date = new Date(book.finished_at);
+      return date.getFullYear() === selectedMonth.getFullYear() && date.getMonth() === selectedMonth.getMonth();
+    }) : filteredBooks;
+    for (const book of visibleBooks) {
       const bookWidth = spineWidth(book.total_pages) + 4;
       if (row.length && used + bookWidth > available) {
         rows.push(row);
@@ -93,7 +99,7 @@ export default function BookshelfScreen() {
     }
     if (row.length) rows.push(row);
     return rows;
-  }, [filteredBooks, width]);
+  }, [filteredBooks, width, selectedStatus, selectedMonth]);
 
   const handleAddBook = () => {
     setIsAddBookModalVisible(true);
@@ -128,9 +134,10 @@ export default function BookshelfScreen() {
       <Text style={styles.emptyText}>
         {searchQuery
           ? "검색 결과가 없습니다."
+          : selectedStatus === "finished" ? "이 달에 완독한 책이 없어요."
           : "해당하는 책이 책장에 없어요."}
       </Text>
-      {!searchQuery && (
+      {!searchQuery && selectedStatus !== "finished" && (
         <Text style={styles.emptySubText}>
           우측 하단 버튼을 눌러 새 책을 추가해보세요.
         </Text>
@@ -204,6 +211,14 @@ export default function BookshelfScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      {selectedStatus === "finished" && <View style={styles.monthRow}>
+        <TouchableOpacity accessibilityLabel="이전 달" onPress={() => setSelectedMonth(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() - 1, 1))}><Ionicons name="chevron-back" size={22} color="#557A68" /></TouchableOpacity>
+        <Text style={styles.monthLabel}>{selectedMonth.getFullYear()}년 {selectedMonth.getMonth() + 1}월</Text>
+        <TouchableOpacity accessibilityLabel="다음 달" onPress={() => setSelectedMonth(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 1))}><Ionicons name="chevron-forward" size={22} color="#557A68" /></TouchableOpacity>
+        <TouchableOpacity style={styles.shareMonthButton} onPress={() => router.push({ pathname: "/monthly-share", params: { year: String(selectedMonth.getFullYear()), month: String(selectedMonth.getMonth() + 1) } })}><Ionicons name="share-social-outline" size={16} color="#375A4E" /><Text style={styles.shareMonthText}>월간 책장 공유</Text></TouchableOpacity>
+      </View>}
+      {selectedStatus === "finished" && books.some((book) => book.status === "finished" && !book.finished_at) && <Text style={styles.missingDateHint}>완독일이 없는 책은 전체 탭에서 책 정보 수정 후 월별 책장에 표시돼요.</Text>}
 
       {isLoading ? (
         <View style={styles.center}>
@@ -400,6 +415,11 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.padding,
   },
   shelf: { marginBottom: 18, paddingTop: 28 },
+  monthRow: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: PADDING, marginBottom: 4 },
+  monthLabel: { color: "#24332D", fontSize: 16, fontWeight: "700" },
+  missingDateHint: { color: "#87958C", fontSize: 11, marginHorizontal: PADDING, marginTop: 5, lineHeight: 16 },
+  shareMonthButton: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#E8EFEA", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12 },
+  shareMonthText: { color: "#375A4E", fontSize: 12, fontWeight: "700" },
   shelfBooks: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 10 },
   shelfBoard: { height: 9, borderRadius: 3, backgroundColor: "#C7B39A", borderTopWidth: 2, borderTopColor: "#E0D1BE" },
   shelfEdge: { height: 8, marginHorizontal: 3, backgroundColor: "#A79279", borderBottomLeftRadius: 3, borderBottomRightRadius: 3, opacity: 0.8 },

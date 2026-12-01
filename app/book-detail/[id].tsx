@@ -65,6 +65,8 @@ export default function BookDetailScreen() {
     editAuthor,
     editTotalPages,
     setEditTotalPages,
+    editFinishedDate,
+    setEditFinishedDate,
     setEditTitle,
     setEditAuthor,
     setBookEditModalVisible,
@@ -626,6 +628,7 @@ export default function BookDetailScreen() {
             <Text style={styles.label}>전체 페이지 (선택)</Text>
             <TextInput style={styles.input} value={editTotalPages} onChangeText={setEditTotalPages}
               keyboardType="number-pad" maxLength={5} placeholder="예: 320" placeholderTextColor="#9AA69E" />
+            {book.status === "finished" && <><Text style={styles.label}>완독일 (선택)</Text><TextInput style={styles.input} value={editFinishedDate} onChangeText={setEditFinishedDate} placeholder="YYYY-MM-DD" placeholderTextColor="#9AA69E" maxLength={10} /></>}
             <View style={styles.modalButtons}>
               <TouchableOpacity
                 style={[styles.btn, styles.btnCancel]}

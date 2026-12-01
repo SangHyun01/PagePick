@@ -12,5 +12,5 @@ export interface Book {
   review?: string | null;
   created_at?: string;
   started_at?: string;
-  finished_at?: string;
+  finished_at?: string | null;
 }

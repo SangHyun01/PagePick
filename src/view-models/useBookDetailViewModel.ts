@@ -39,6 +39,7 @@ export const useBookDetailViewModel = ({
   const [editTitle, setEditTitle] = useState("");
   const [editAuthor, setEditAuthor] = useState("");
   const [editTotalPages, setEditTotalPages] = useState("");
+  const [editFinishedDate, setEditFinishedDate] = useState("");
 
   // 문장 수정 모달
   const [sentenceEditModalVisible, setSentenceEditModalVisible] =
@@ -128,6 +129,8 @@ export const useBookDetailViewModel = ({
     setEditTitle(book?.title ?? "");
     setEditAuthor(book?.author ?? "");
     setEditTotalPages(book?.total_pages?.toString() ?? "");
+    const date = book?.finished_at ? new Date(book.finished_at) : null;
+    setEditFinishedDate(date && !Number.isNaN(date.getTime()) ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : "");
     setIsBookOptionsModalVisible(false);
     setBookEditModalVisible(true);
   };
@@ -170,14 +173,30 @@ export const useBookDetailViewModel = ({
       showToast("전체 페이지는 1부터 99999까지 입력해 주세요.", "info");
       return;
     }
+    let finishedAt = book?.finished_at ?? null;
+    if (book?.status === "finished") {
+      const value = editFinishedDate.trim();
+      if (!value) finishedAt = null;
+      else {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+        if (!match) { showToast("완독일을 YYYY-MM-DD 형식으로 입력해 주세요.", "info"); return; }
+        const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+        const date = new Date(year, month - 1, day, 12);
+        if (year < 1900 || date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+          showToast("올바른 완독일을 입력해 주세요.", "info"); return;
+        }
+        finishedAt = date.toISOString();
+      }
+    }
     try {
       await bookService.updateBookDetails(bookId, {
         title: editTitle,
         author: editAuthor,
         total_pages: pages,
+        ...(book?.status === "finished" ? { finished_at: finishedAt } : {}),
       });
       setBook((prev) =>
-        prev ? { ...prev, title: editTitle, author: editAuthor, total_pages: pages } : null,
+        prev ? { ...prev, title: editTitle, author: editAuthor, total_pages: pages, finished_at: finishedAt } : null,
       );
       router.setParams({ title: editTitle, author: editAuthor });
       setBookEditModalVisible(false);
@@ -543,6 +562,8 @@ export const useBookDetailViewModel = ({
     editAuthor,
     editTotalPages,
     setEditTotalPages,
+    editFinishedDate,
+    setEditFinishedDate,
     setEditTitle,
     setEditAuthor,
     setBookEditModalVisible,

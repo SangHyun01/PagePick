@@ -56,17 +56,21 @@ function coverColor(uri: string, fallback: string): Promise<string> {
   return job;
 }
 
-export default function BookshelfSpine({ book, onStart, disabled, selected }: { book: Book; onStart: (layout: { x: number; y: number; width: number; height: number; color: string }) => void; disabled: boolean; selected: boolean }) {
+export function useSpineColor(book: Book) {
   const [color, setColor] = useState(fallbackColor(book.id));
-  const progress = useRef(new Animated.Value(0)).current;
-  const spineRef = useRef<View>(null);
-
   useEffect(() => {
     let active = true;
     setColor(fallbackColor(book.id));
     if (book.cover_url) void coverColor(book.cover_url, fallbackColor(book.id)).then((value) => { if (active) setColor(value); });
-    return () => { active = false; progress.stopAnimation(); progress.setValue(0); };
-  }, [book.id, book.cover_url, progress]);
+    return () => { active = false; };
+  }, [book.id, book.cover_url]);
+  return color;
+}
+
+export default function BookshelfSpine({ book, onStart, disabled, selected }: { book: Book; onStart: (layout: { x: number; y: number; width: number; height: number; color: string }) => void; disabled: boolean; selected: boolean }) {
+  const color = useSpineColor(book);
+  const progress = useRef(new Animated.Value(0)).current;
+  const spineRef = useRef<View>(null);
 
   useEffect(() => { if (!disabled) progress.setValue(0); }, [disabled, progress]);
   const open = () => {
