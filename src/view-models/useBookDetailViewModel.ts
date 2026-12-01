@@ -8,6 +8,7 @@ import { Sentence } from "@/types/sentence";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { showDialog, showToast } from "@/lib/appFeedback";
+import { parseTotalPages } from "@/lib/bookPages";
 
 export interface BookDetailViewModelProps {
   bookId: number;
@@ -37,6 +38,7 @@ export const useBookDetailViewModel = ({
     useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editAuthor, setEditAuthor] = useState("");
+  const [editTotalPages, setEditTotalPages] = useState("");
 
   // 문장 수정 모달
   const [sentenceEditModalVisible, setSentenceEditModalVisible] =
@@ -84,6 +86,7 @@ export const useBookDetailViewModel = ({
         setBook(bookData);
         setEditTitle(bookData.title);
         setEditAuthor(bookData.author || "");
+        setEditTotalPages(bookData.total_pages?.toString() ?? "");
       }
       setSentences(sentencesData);
       setMemos(memosData);
@@ -122,6 +125,9 @@ export const useBookDetailViewModel = ({
   };
 
   const openBookEditModal = () => {
+    setEditTitle(book?.title ?? "");
+    setEditAuthor(book?.author ?? "");
+    setEditTotalPages(book?.total_pages?.toString() ?? "");
     setIsBookOptionsModalVisible(false);
     setBookEditModalVisible(true);
   };
@@ -159,13 +165,19 @@ export const useBookDetailViewModel = ({
       showToast("책 제목을 입력해주세요.", "info");
       return;
     }
+    const pages = parseTotalPages(editTotalPages);
+    if (pages === undefined) {
+      showToast("전체 페이지는 1부터 99999까지 입력해 주세요.", "info");
+      return;
+    }
     try {
       await bookService.updateBookDetails(bookId, {
         title: editTitle,
         author: editAuthor,
+        total_pages: pages,
       });
       setBook((prev) =>
-        prev ? { ...prev, title: editTitle, author: editAuthor } : null,
+        prev ? { ...prev, title: editTitle, author: editAuthor, total_pages: pages } : null,
       );
       router.setParams({ title: editTitle, author: editAuthor });
       setBookEditModalVisible(false);
@@ -529,6 +541,8 @@ export const useBookDetailViewModel = ({
     isBookDeleteConfirmVisible,
     editTitle,
     editAuthor,
+    editTotalPages,
+    setEditTotalPages,
     setEditTitle,
     setEditAuthor,
     setBookEditModalVisible,

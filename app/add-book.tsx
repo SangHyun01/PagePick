@@ -23,6 +23,8 @@ export default function AddBookScreen() {
     setTitle,
     author,
     setAuthor,
+    totalPages,
+    setTotalPages,
     coverUri,
     loading,
     isSuccess,
@@ -116,6 +118,10 @@ export default function AddBookScreen() {
             placeholder="저자를 입력하세요"
             placeholderTextColor="#9AA69E"
           />
+
+          <Text style={styles.label}>전체 페이지 (선택)</Text>
+          <TextInput style={styles.input} value={totalPages} onChangeText={setTotalPages}
+            keyboardType="number-pad" maxLength={5} placeholder="예: 320" placeholderTextColor="#9AA69E" />
 
           <Text style={styles.label}>책 상태</Text>
           <View style={styles.statusContainer}>

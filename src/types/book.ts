@@ -6,6 +6,7 @@ export interface Book {
   cover_url: string;
   author?: string;
   isbn?: string;
+  total_pages?: number | null;
   status: BookStatus;
   rating?: number | null;
   review?: string | null;

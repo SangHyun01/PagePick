@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { showDialog, showToast } from "@/lib/appFeedback";
+import { parseTotalPages } from "@/lib/bookPages";
 
 export const useAddBookViewModel = () => {
   const router = useRouter();
@@ -14,6 +15,7 @@ export const useAddBookViewModel = () => {
   const [author, setAuthor] = useState("");
   const [coverUri, setCoverUri] = useState("");
   const [isbn, setIsbn] = useState("");
+  const [totalPages, setTotalPages] = useState("");
   const [loading, setLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -97,6 +99,11 @@ export const useAddBookViewModel = () => {
       return;
     }
 
+    const pages = parseTotalPages(totalPages);
+    if (pages === undefined) {
+      showToast("전체 페이지는 1부터 99999까지 입력해 주세요.", "info");
+      return;
+    }
     setLoading(true);
     try {
       let bookToAdd: any = {
@@ -105,6 +112,7 @@ export const useAddBookViewModel = () => {
         cover_url: coverUri,
         isbn: isbn,
         status: status,
+        total_pages: pages,
       };
 
       if (status === "reading") {
@@ -129,6 +137,8 @@ export const useAddBookViewModel = () => {
     setTitle,
     author,
     setAuthor,
+    totalPages,
+    setTotalPages,
     coverUri,
     loading,
     isSuccess,

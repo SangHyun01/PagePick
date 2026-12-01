@@ -1,25 +1,27 @@
 import { SIZES } from "@/constants/theme";
+import BookshelfSpine from "@/components/BookshelfSpine";
+import { spineWidth } from "@/lib/bookPages";
 import { Book, BookStatus } from "@/types/book";
 import { useBookshelfViewModel } from "@/view-models/useBookshelfViewModel";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import LinearGradient from "react-native-linear-gradient";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   FlatList,
-  Image,
   Modal,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 
-const GAP = SIZES.base * 2;
 const PADDING = SIZES.padding;
-const BOOK_WIDTH = (SIZES.width - PADDING * 2 - GAP) / 2;
-const COVER_WIDTH = BOOK_WIDTH;
 
 const STATUS_MAP: Record<BookStatus | "all", string> = {
   all: "전체",
@@ -29,8 +31,41 @@ const STATUS_MAP: Record<BookStatus | "all", string> = {
 };
 const STATUS_OPTIONS = Object.keys(STATUS_MAP) as (BookStatus | "all")[];
 
+type OpeningBook = { book: Book; x: number; y: number; width: number; height: number; color: string };
+
+function OpeningAnimation({ item, onFinish }: { item: OpeningBook; onFinish: () => void }) {
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animation = Animated.timing(progress, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start(({ finished }) => { if (finished) onFinish(); });
+    return () => animation.stop();
+  }, [onFinish, progress]);
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Animated.View style={[styles.openingSpine, { position: "absolute", left: item.x, top: item.y, width: item.width, height: item.height, backgroundColor: item.color, transform: [
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) },
+        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
+      ] }]}>
+          <View style={styles.openingTopLine} />
+          <Text style={styles.openingSpineTitle}>{Array.from(item.book.title.replace(/\s+/g, "")).slice(0, 11).join("\n")}</Text>
+          <View style={styles.openingBottomLine} />
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function BookshelfScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const [opening, setOpening] = useState<OpeningBook | null>(null);
+  const rootRef = useRef<View>(null);
+  const openingRef = useRef(false);
+  useFocusEffect(useCallback(() => { openingRef.current = false; setOpening(null); }, []));
+  const finishOpening = useCallback(() => {
+    if (!opening) return;
+    const book = opening.book;
+    router.push({ pathname: "/book-detail/[id]", params: { id: book.id, title: book.title, author: book.author, cover_url: book.cover_url } });
+  }, [opening, router]);
   const [isAddBookModalVisible, setIsAddBookModalVisible] = useState(false);
   const {
     books,
@@ -41,6 +76,24 @@ export default function BookshelfScreen() {
     selectedStatus,
     handleStatusChange,
   } = useBookshelfViewModel();
+  const shelves = useMemo(() => {
+    const rows: Book[][] = [];
+    const available = Math.max(1, width - PADDING * 2 - 20);
+    let row: Book[] = [];
+    let used = 0;
+    for (const book of filteredBooks) {
+      const bookWidth = spineWidth(book.total_pages) + 4;
+      if (row.length && used + bookWidth > available) {
+        rows.push(row);
+        row = [];
+        used = 0;
+      }
+      row.push(book);
+      used += bookWidth;
+    }
+    if (row.length) rows.push(row);
+    return rows;
+  }, [filteredBooks, width]);
 
   const handleAddBook = () => {
     setIsAddBookModalVisible(true);
@@ -85,56 +138,26 @@ export default function BookshelfScreen() {
     </View>
   );
 
-  const renderBookItem = ({ item }: { item: Book }) => (
-    <TouchableOpacity
-      style={styles.bookItem}
-      onPress={() =>
-        router.push({
-          pathname: "/book-detail/[id]",
-          params: {
-            id: item.id,
-            title: item.title,
-            author: item.author,
-            cover_url: item.cover_url,
-          },
-        })
-      }
-    >
-      <View style={styles.coverContainer}>
-        {item.cover_url ? (
-          <Image
-            source={{ uri: item.cover_url }}
-            style={styles.bookCover}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={styles.bookCoverPlaceholder}>
-            <Text style={styles.placeholderInitial}>
-              {item.title?.substring(0, 1)}
-            </Text>
-          </View>
-        )}
-        <View
-          style={[
-            styles.bookStatusBadge,
-            item.status === "reading" && styles.readingBookStatusBadge,
-            item.status === "finished" && styles.finishedBookStatusBadge,
-          ]}
-        >
-          <Text style={styles.bookStatusText}>{STATUS_MAP[item.status]}</Text>
-        </View>
+  const renderShelf = ({ item }: { item: Book[] }) => (
+    <View style={styles.shelf}>
+      <View style={styles.shelfBooks}>
+        {item.map((book) => (
+          <BookshelfSpine key={book.id} book={book} disabled={opening !== null} selected={opening?.book.id === book.id}
+            onStart={(layout) => {
+              if (openingRef.current) return;
+              openingRef.current = true;
+              rootRef.current?.measureInWindow((x, y) => setOpening({ book, ...layout, x: layout.x - x, y: layout.y - y }));
+            }} />
+        ))}
       </View>
-      <Text style={styles.bookTitle} numberOfLines={1}>
-        {item.title}
-      </Text>
-      <Text style={styles.bookAuthor} numberOfLines={1}>
-        {item.author}
-      </Text>
-    </TouchableOpacity>
+      <View style={styles.shelfBoard} />
+      <View style={styles.shelfEdge} />
+      <LinearGradient pointerEvents="none" colors={["rgba(74, 57, 40, 0.20)", "rgba(74, 57, 40, 0)"]} style={styles.shelfShadow} />
+    </View>
   );
 
   return (
-    <View style={styles.container}>
+    <View ref={rootRef} collapsable={false} style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
           <Text style={styles.headerTitle}>나의 책장</Text>
@@ -188,12 +211,11 @@ export default function BookshelfScreen() {
         </View>
       ) : (
         <FlatList
-          data={filteredBooks}
-          renderItem={renderBookItem}
-          keyExtractor={(item) => item.id.toString()}
-          numColumns={2}
+          data={shelves}
+          renderItem={renderShelf}
+          keyExtractor={(item) => item.map((book) => book.id).join("-")}
+          extraData={opening?.book.id}
           contentContainerStyle={styles.listContentContainer}
-          columnWrapperStyle={styles.row}
           ListEmptyComponent={renderEmptyComponent}
         />
       )}
@@ -205,6 +227,8 @@ export default function BookshelfScreen() {
       >
         <Ionicons name="add" size={32} color="white" />
       </TouchableOpacity>
+
+      {opening && <OpeningAnimation item={opening} onFinish={finishOpening} />}
 
       <Modal
         visible={isAddBookModalVisible}
@@ -375,70 +399,15 @@ const styles = StyleSheet.create({
     color: "#87958C",
     marginBottom: SIZES.padding,
   },
-  row: {
-    justifyContent: "flex-start",
-    gap: GAP,
-    marginBottom: SIZES.padding,
-  },
-  bookItem: {
-    marginTop: SIZES.base,
-    width: BOOK_WIDTH,
-    alignItems: "flex-start",
-  },
-  coverContainer: {
-    width: COVER_WIDTH,
-    height: COVER_WIDTH * 1.5,
-    marginBottom: SIZES.base,
-    borderRadius: SIZES.radius * 1.25,
-    shadowColor: "#3A493F",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  bookCoverPlaceholder: {
-    width: COVER_WIDTH,
-    height: COVER_WIDTH * 1.5,
-    backgroundColor: "#E8EFEA",
-    borderRadius: SIZES.radius * 1.25,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  placeholderInitial: { fontSize: SIZES.h2 + 4, color: "#557A68", fontWeight: "700" },
-  bookTitle: {
-    fontSize: SIZES.body4,
-    textAlign: "left",
-    color: "#24332D",
-    fontWeight: "700",
-  },
-  bookCover: {
-    width: COVER_WIDTH,
-    height: COVER_WIDTH * 1.5,
-    borderRadius: SIZES.radius * 1.25,
-    backgroundColor: "#E9E7E1",
-  },
-  bookAuthor: {
-    fontSize: 12,
-    color: "#87958C",
-    textAlign: "left",
-    marginTop: 2,
-  },
-  bookStatusBadge: {
-    position: "absolute",
-    top: SIZES.base,
-    left: SIZES.base,
-    backgroundColor: "rgba(255, 253, 252, 0.94)",
-    borderRadius: SIZES.radius,
-    paddingHorizontal: SIZES.base,
-    paddingVertical: SIZES.base / 2,
-  },
-  readingBookStatusBadge: { backgroundColor: "#DCEBDD" },
-  finishedBookStatusBadge: { backgroundColor: "#F1E8D9" },
-  bookStatusText: {
-    color: "#405148",
-    fontSize: SIZES.body4 - 4,
-    fontWeight: "700",
-  },
+  shelf: { marginBottom: 18, paddingTop: 28 },
+  shelfBooks: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 10 },
+  shelfBoard: { height: 9, borderRadius: 3, backgroundColor: "#C7B39A", borderTopWidth: 2, borderTopColor: "#E0D1BE" },
+  shelfEdge: { height: 8, marginHorizontal: 3, backgroundColor: "#A79279", borderBottomLeftRadius: 3, borderBottomRightRadius: 3, opacity: 0.8 },
+  shelfShadow: { position: "absolute", left: 4, right: 4, bottom: -12, height: 12, borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
+  openingSpine: { borderRadius: 4, alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(32,42,35,0.2)", elevation: 3 },
+  openingTopLine: { width: "65%", height: 1, backgroundColor: "rgba(255,255,255,0.45)", marginTop: 12, marginBottom: 9 },
+  openingBottomLine: { position: "absolute", bottom: 12, width: "65%", height: 1, backgroundColor: "rgba(255,255,255,0.4)" },
+  openingSpineTitle: { color: "#FFFEF8", fontWeight: "700", fontSize: 12, lineHeight: 13, textAlign: "center" },
   floatingButton: {
     position: "absolute",
     bottom: SIZES.padding,
