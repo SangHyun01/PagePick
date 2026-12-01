@@ -19,6 +19,7 @@ import {
 const GAP = SIZES.base * 2;
 const PADDING = SIZES.padding;
 const BOOK_WIDTH = (SIZES.width - PADDING * 2 - GAP) / 2;
+const COVER_WIDTH = BOOK_WIDTH;
 
 const STATUS_MAP: Record<BookStatus | "all", string> = {
   all: "전체",
@@ -385,8 +386,8 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   coverContainer: {
-    width: BOOK_WIDTH,
-    height: BOOK_WIDTH * 1.5,
+    width: COVER_WIDTH,
+    height: COVER_WIDTH * 1.5,
     marginBottom: SIZES.base,
     borderRadius: SIZES.radius * 1.25,
     shadowColor: "#3A493F",
@@ -396,8 +397,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   bookCoverPlaceholder: {
-    width: BOOK_WIDTH,
-    height: BOOK_WIDTH * 1.5,
+    width: COVER_WIDTH,
+    height: COVER_WIDTH * 1.5,
     backgroundColor: "#E8EFEA",
     borderRadius: SIZES.radius * 1.25,
     justifyContent: "center",
@@ -411,8 +412,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   bookCover: {
-    width: BOOK_WIDTH,
-    height: BOOK_WIDTH * 1.5,
+    width: COVER_WIDTH,
+    height: COVER_WIDTH * 1.5,
     borderRadius: SIZES.radius * 1.25,
     backgroundColor: "#E9E7E1",
   },
